@@ -1,0 +1,289 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Users, 
+  Plus, 
+  Shield, 
+  UserCheck, 
+  Key, 
+  Edit3, 
+  Trash2, 
+  CheckCircle2, 
+  Lock, 
+  RefreshCw,
+  Mail
+} from 'lucide-react';
+import { api } from '../services/apiClient';
+import { User, UserRole } from '../types';
+
+export const UserManagementView: React.FC = () => {
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [newFullName, setNewFullName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newBadgeNumber, setNewBadgeNumber] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('SECURITY_AGENT');
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    loadUsers();
+  }, []);
+
+  const loadUsers = async () => {
+    setLoading(true);
+    try {
+      const userList = await api.getUsers();
+      setUsers(userList || []);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newUsername.trim() || !newFullName.trim()) return;
+
+    setSubmitting(true);
+    setMessage(null);
+    try {
+      const res = await api.createUser({
+        username: newUsername.trim().toLowerCase(),
+        fullName: newFullName.trim(),
+        email: newEmail.trim() || `${newUsername.trim().toLowerCase()}@system.local`,
+        badgeNumber: newBadgeNumber.trim() || `SEC-${Math.floor(1000 + Math.random() * 9000)}`,
+        role: newRole
+      });
+
+      if (res && res.success) {
+        setMessage({ type: 'success', text: `Utilisateur @${newUsername} créé avec succès.` });
+        setShowAddModal(false);
+        setNewUsername('');
+        setNewFullName('');
+        setNewEmail('');
+        setNewBadgeNumber('');
+        loadUsers();
+      } else {
+        setMessage({ type: 'error', text: res?.error || 'Erreur lors de la création de l’utilisateur.' });
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const getRoleBadge = (role: UserRole) => {
+    switch (role) {
+      case 'SUPER_ADMIN':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">Super Admin</span>;
+      case 'SECURITY_AGENT':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Agent Sécurité</span>;
+      case 'VIEWER':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">Observateur</span>;
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-purple-50/40 border border-blue-100 p-6 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight flex items-center space-x-2">
+            <span>Gestion des Utilisateurs & Droits RBAC</span>
+            <span className="text-xs font-bold text-blue-700 bg-blue-100/80 px-2.5 py-0.5 rounded-full border border-blue-200">
+              {users.length} comptes
+            </span>
+          </h1>
+          <p className="text-xs text-slate-600 mt-1 font-medium">
+            Gérez les agents de sécurité, administrateurs et contrôlez les privilèges d'accès au système.
+          </p>
+        </div>
+
+        <div className="flex items-center space-x-2.5">
+          <button
+            onClick={loadUsers}
+            disabled={loading}
+            className="p-2 bg-white hover:bg-blue-50 text-slate-600 rounded-xl border border-blue-200 transition shadow-2xs"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            id="btn-add-user-modal"
+            className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl flex items-center space-x-2 shadow-xs transition"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Nouvel Utilisateur</span>
+          </button>
+        </div>
+      </div>
+
+      {message && (
+        <div className={`p-4 rounded-2xl text-xs flex items-center space-x-3 ${
+          message.type === 'success' ? 'bg-emerald-50 border border-emerald-200 text-emerald-800' : 'bg-rose-50 border border-rose-200 text-rose-800'
+        }`}>
+          {message.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Lock className="w-4 h-4 text-rose-600" />}
+          <span className="font-semibold">{message.text}</span>
+        </div>
+      )}
+
+      {/* Users Table */}
+      <div className="bg-white border border-blue-100 rounded-2xl overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-purple-50/30 text-slate-700 uppercase tracking-wider text-[11px] border-b border-blue-100 font-extrabold">
+                <th className="py-3.5 px-4">Utilisateur</th>
+                <th className="py-3.5 px-4">Identifiant</th>
+                <th className="py-3.5 px-4">Badge</th>
+                <th className="py-3.5 px-4">Rôle & Privilèges</th>
+                <th className="py-3.5 px-4">Statut Compte</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-blue-50 text-slate-700 bg-white">
+              {users.map((u) => (
+                <tr key={u.id} className="hover:bg-blue-50/30 transition-colors">
+                  <td className="py-3.5 px-4">
+                    <div className="font-bold text-slate-900">{u.fullName}</div>
+                    <div className="text-[11px] text-slate-500 font-medium">{u.email}</div>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <span className="font-mono text-blue-900 font-bold bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-lg shadow-2xs">
+                      @{u.username}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <span className="font-mono text-[11px] text-slate-700 font-semibold">
+                      {u.badgeNumber || '—'}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    {getRoleBadge(u.role)}
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                      <span>Actif</span>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add User Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-blue-100 rounded-2xl shadow-xl w-full max-w-md overflow-hidden text-slate-900 animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-6 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-purple-50/40 border-b border-blue-100 flex items-center justify-between">
+              <h3 className="font-bold text-base text-slate-900 flex items-center space-x-2">
+                <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center">
+                  <Users className="w-4 h-4" />
+                </div>
+                <span>Créer un Compte Utilisateur</span>
+              </h3>
+              <button
+                onClick={() => setShowAddModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUser} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Nom Complet *
+                </label>
+                <input
+                  type="text"
+                  value={newFullName}
+                  onChange={(e) => setNewFullName(e.target.value)}
+                  placeholder="Ex: Karim Benjelloun"
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Identifiant de Connexion (@username) *
+                </label>
+                <input
+                  type="text"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="Ex: kbenjelloun"
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Numéro de Badge
+                </label>
+                <input
+                  type="text"
+                  value={newBadgeNumber}
+                  onChange={(e) => setNewBadgeNumber(e.target.value)}
+                  placeholder="Ex: SEC-8021"
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Adresse E-mail
+                </label>
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="Ex: kbenjelloun@security.local"
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Rôle & Niveau de Privilège *
+                </label>
+                <select
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value as UserRole)}
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                >
+                  <option value="SECURITY_AGENT">Agent Sécurité (Ajout, Édition, Suspension)</option>
+                  <option value="SUPER_ADMIN">Super Admin (Accès Total, Config SQL, Audit)</option>
+                  <option value="VIEWER">Observateur (Lecture Seule)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center space-x-3 pt-4 border-t border-blue-50">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition"
+                >
+                  {submitting ? 'Création...' : 'Créer l’Utilisateur'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

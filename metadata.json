@@ -1,0 +1,6 @@
+{
+  "name": "License Plate Whitelist Manager",
+  "description": "A dedicated, secure web application for security agents and administrators to manage vehicle license plate authorizations and Carte Grise registrations with full traceability, search, and audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
