@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { KeyRound, AlertCircle, CheckCircle2, Loader2, Eye, EyeOff } from 'lucide-react';
 import { api } from '../services/apiClient';
 
@@ -29,8 +30,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e: React.FormEvent) => {    e.preventDefault();
     setError(null);
 
     if (!currentPassword || !newPassword || !confirmPassword) {
@@ -65,7 +65,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
   const passwordInputClass = (hasError: boolean) =>
     `w-full bg-blue-50/20 border ${hasError ? 'border-rose-300' : 'border-blue-200'} text-slate-900 placeholder-slate-400 rounded-xl pl-3.5 pr-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition disabled:opacity-60`;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white border border-blue-100 rounded-2xl shadow-xl w-full max-w-md overflow-hidden text-slate-900 animate-in fade-in zoom-in-95 duration-150">
         {/* Card header — gradient strip like all app modals */}
@@ -201,6 +201,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
