@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { PlateAuthorization, PlateFormData, PlateStatus } from '../types';
 import { PRESET_CARTE_GRISES, ExtractedCarteGrise } from './CarteGriseScannerSection';
+import { ocrImage, extractPlateFromText, fileToDataUrl, OcrProgress } from '../services/ocrService';
 
 interface AddEditPlateModalProps {
   isOpen: boolean;
@@ -67,6 +68,7 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
   const [scanStepMessage, setScanStepMessage] = useState('');
   const [ocrSuccess, setOcrSuccess] = useState(false);
   const [extractedInfo, setExtractedInfo] = useState<ExtractedCarteGrise | null>(null);
+  const [cameraOcr, setCameraOcr] = useState<{ plate: string; confidence: number } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -75,7 +77,7 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    const handlePaste = (e: ClipboardEvent) => {
+    const handlePaste = async (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
       if (!items) return;
 
@@ -83,11 +85,8 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
         if (items[i].type.indexOf('image') !== -1) {
           const blob = items[i].getAsFile();
           if (blob) {
-            const reader = new FileReader();
-            reader.onload = () => {
-              handleTriggerOcrScan("Presse-papier / HP Scan");
-            };
-            reader.readAsDataURL(blob);
+            const dataUrl = await fileToDataUrl(blob);
+            runRealOcr(dataUrl, 'Presse-papier (Ctrl+V)');
             break;
           }
         }
@@ -123,6 +122,7 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
     setError(null);
     setOcrSuccess(false);
     setExtractedInfo(null);
+    setCameraOcr(null);
   }, [initialPlate, initialPlateNumber, initialMode, isOpen]);
 
   if (!isOpen) return null;
@@ -179,10 +179,45 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
     }, 600);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const runRealOcr = async (imageDataUrl: string, sourceLabel: string) => {
+    setError(null);
+    setOcrSuccess(false);
+    setExtractedInfo(null);
+    setCameraOcr(null);
+    setIsScanning(true);
+    setScanStepMessage('Chargement du moteur OCR (peut prendre quelques secondes)...');
+    try {
+      const { rawText, confidence } = await ocrImage(imageDataUrl, (p: OcrProgress) => {
+        if (p.status === 'recognizing text') {
+          setScanStepMessage(`Analyse OCR de l'image : ${Math.round(p.progress * 100)}%`);
+        }
+      });
+      const plate = extractPlateFromText(rawText);
+      if (!plate) {
+        setIsScanning(false);
+        setError("Aucune plaque d'immatriculation détectée sur cette image. Reprenez la photo : carte grise bien à plat, bonne luminosité et plaque nette.");
+        return;
+      }
+      setLicensePlate(plate.toUpperCase());
+      setReason(`Inscription via ${sourceLabel} + OCR`);
+      setCameraOcr({ plate: plate.toUpperCase(), confidence: Math.round(confidence) });
+      setIsScanning(false);
+    } catch (err: any) {
+      setIsScanning(false);
+      setError(err.message || "Échec de l'analyse OCR de l'image.");
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    handleTriggerOcrScan(file.name);
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      await runRealOcr(dataUrl, file.name.toLowerCase().match(/\.(jpe?g|png|webp|heic)$/) ? 'Photo caméra' : 'Fichier importé');
+    } catch (err: any) {
+      setError(err.message || 'Impossible de lire le fichier image.');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -234,7 +269,7 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
                 {initialPlate ? 'Modifier la Plaque d’Immatriculation' : 'Ajouter un Véhicule à la Whitelist'}
               </h2>
               <p className="text-xs text-slate-600 font-medium">
-                Utilisez votre scanner physique HP, le raccourci Ctrl+V ou la saisie manuelle.
+                Photographiez la carte grise avec votre téléphone, utilisez le scanner HP, Ctrl+V ou la saisie manuelle.
               </p>
             </div>
           </div>
@@ -273,8 +308,8 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
                     : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50/60'
                 }`}
               >
-                <Printer className="w-3.5 h-3.5" />
-                <span>🖨️ Scanner HP / OCR</span>
+                <Camera className="w-3.5 h-3.5" />
+                <span>📷 Scanner / OCR</span>
               </button>
             </div>
           </div>
@@ -323,6 +358,38 @@ export const AddEditPlateModal: React.FC<AddEditPlateModalProps> = ({
                 capture="environment"
                 className="hidden"
               />
+
+              {/* BIG TRIGGER BUTTON FOR PHONE CAMERA */}
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                disabled={isScanning}
+                className="w-full min-h-[50px] p-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-bold text-xs sm:text-sm flex items-center justify-center space-x-2 shadow-xs transition cursor-pointer"
+              >
+                <Camera className="w-4 h-4" />
+                <span>📷 Photographier la Carte Grise (Caméra du téléphone)</span>
+              </button>
+              <p className="text-[10px] text-slate-500 font-medium -mt-2">
+                Sur mobile, ouvre directement l'appareil photo arrière. La plaque est lue automatiquement par OCR.
+              </p>
+
+              {/* Camera OCR success feedback */}
+              {cameraOcr && (
+                <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between animate-in fade-in duration-200">
+                  <div className="flex items-center space-x-2 text-xs font-bold text-emerald-800">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Plaque détectée :</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <span className="font-mono text-xs font-black bg-white px-2 py-0.5 rounded border border-emerald-300 text-blue-900">
+                      {cameraOcr.plate}
+                    </span>
+                    <span className="text-[10px] font-bold text-emerald-600">
+                      confiance {cameraOcr.confidence}%
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* BIG TRIGGER BUTTON FOR HP PHYSICAL SCANNER */}
               <button
