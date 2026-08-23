@@ -145,6 +145,50 @@ export class ApiHandler {
     return { success: true };
   }
 
+  public static async changePassword(body: { currentPassword?: string; newPassword?: string }) {
+    const currentUser = this.getCurrentUser();
+    const current = (body.currentPassword || '').toString();
+    const next = (body.newPassword || '').toString();
+
+    // Verify current password using the same lookup as validateCredentials
+    const expected = db.userPasswords[currentUser.username] || db.userPasswords[currentUser.id] || 'Admin@2026!';
+    if (!current || current !== expected) {
+      this.logAudit({
+        user: currentUser.username,
+        role: currentUser.role,
+        action: 'PASSWORD_CHANGE',
+        targetEntity: 'USER',
+        targetId: currentUser.id,
+        result: 'FAILED',
+        details: `Failed password change attempt for '${currentUser.username}'.`,
+        errorMessage: 'Incorrect current password'
+      });
+      return { success: false, error: 'Mot de passe actuel incorrect.' };
+    }
+
+    if (next.length < 8) {
+      return { success: false, error: 'Le nouveau mot de passe doit contenir au moins 8 caractères.' };
+    }
+    if (next === current) {
+      return { success: false, error: 'Le nouveau mot de passe doit être différent de l\'actuel.' };
+    }
+
+    db.userPasswords[currentUser.username] = next;
+    db.userPasswords[currentUser.id] = next;
+
+    this.logAudit({
+      user: currentUser.username,
+      role: currentUser.role,
+      action: 'PASSWORD_CHANGE',
+      targetEntity: 'USER',
+      targetId: currentUser.id,
+      result: 'SUCCESS',
+      details: `Password changed for user '${currentUser.username}' (${currentUser.fullName}).`
+    });
+
+    return { success: true, message: 'Mot de passe modifié avec succès.' };
+  }
+
   public static async getPlates(query: { search?: string; status?: string }) {
     let plates = db.getRefreshedPlates();
 

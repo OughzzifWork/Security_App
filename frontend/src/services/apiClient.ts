@@ -77,6 +77,13 @@ export const api = {
     }
   },
 
+  async changePassword(currentPassword: string, newPassword: string): Promise<{ success: boolean; error?: string; message?: string }> {
+    return request('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  },
+
   // --- Plates Whitelist ---
   async getPlates(params?: { search?: string; status?: string }): Promise<PlateAuthorization[]> {
     const qs = new URLSearchParams(

@@ -41,6 +41,7 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown> | unknown) =
 app.get('/api/auth/me', wrap(async () => ({ user: ApiHandler.getCurrentUser() })));
 app.post('/api/auth/login', wrap(async (req) => ApiHandler.handleLogin(req.body)));
 app.post('/api/auth/logout', wrap(async (req) => ApiHandler.logout((req as any).authToken)));
+app.post('/api/auth/change-password', wrap(async (req) => ApiHandler.changePassword(req.body)));
 
 // --- Plates Whitelist ---
 app.get('/api/plates', wrap(async (req) => ApiHandler.getPlates({

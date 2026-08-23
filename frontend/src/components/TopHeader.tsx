@@ -13,9 +13,11 @@ import {
   AlertTriangle,
   Scan,
   Edit3,
-  LogOut
+  LogOut,
+  KeyRound
 } from 'lucide-react';
 import { User, SystemStats } from '../types';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface TopHeaderProps {
   title: string;
@@ -40,6 +42,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 }) => {
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [quickAddDropdownOpen, setQuickAddDropdownOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   const getInitials = (name: string) => {
     return name
@@ -151,6 +154,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 <button
                   onClick={() => {
                     setUserDropdownOpen(false);
+                    setPasswordModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2.5 text-xs flex items-center space-x-2.5 rounded-xl text-slate-700 hover:bg-blue-50 transition min-h-[44px] font-bold"
+                >
+                  <KeyRound className="w-4 h-4 text-blue-600" />
+                  <span>Changer le mot de passe</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setUserDropdownOpen(false);
                     onLogout();
                   }}
                   className="w-full text-left px-3 py-2.5 text-xs flex items-center space-x-2.5 rounded-xl text-rose-600 hover:bg-rose-50 transition min-h-[44px] font-bold"
@@ -163,6 +176,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           )}
         </div>
       </div>
+
+      {/* Change Password Modal */}
+      <ChangePasswordModal
+        isOpen={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+      />
     </header>
   );
 };
