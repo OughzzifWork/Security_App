@@ -5,6 +5,7 @@ import {
   Shield, 
   UserCheck, 
   Key, 
+  KeyRound,
   Edit3, 
   Trash2, 
   CheckCircle2, 
@@ -34,6 +35,10 @@ export const UserManagementView: React.FC = () => {
   const [newRole, setNewRole] = useState<UserRole>('SECURITY_AGENT');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [passwordResetUser, setPasswordResetUser] = useState<User | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [showResetPasswords, setShowResetPasswords] = useState(false);
 
   useEffect(() => {
     loadUsers();
@@ -129,6 +134,45 @@ export const UserManagementView: React.FC = () => {
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message });
     }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordResetUser) return;
+    setMessage(null);
+
+    if (resetPassword.length < 8) {
+      setMessage({ type: 'error', text: 'Le mot de passe doit contenir au moins 8 caractères.' });
+      return;
+    }
+    if (resetPassword !== resetConfirmPassword) {
+      setMessage({ type: 'error', text: 'La confirmation ne correspond pas au nouveau mot de passe.' });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await api.adminResetPassword(passwordResetUser.id, resetPassword);
+      if (res && res.success) {
+        setMessage({ type: 'success', text: res.message || `Mot de passe de @${passwordResetUser.username} réinitialisé.` });
+        setPasswordResetUser(null);
+        setResetPassword('');
+        setResetConfirmPassword('');
+      } else {
+        setMessage({ type: 'error', text: res?.error || 'Erreur lors de la réinitialisation.' });
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openPasswordModal = (u: User) => {
+    setPasswordResetUser(u);
+    setResetPassword('');
+    setResetConfirmPassword('');
+    setShowResetPasswords(false);
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -276,6 +320,13 @@ export const UserManagementView: React.FC = () => {
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        onClick={() => openPasswordModal(u)}
+                        title={`Réinitialiser le mot de passe de @${u.username}`}
+                        className="p-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                      </button>
+                      <button
                         onClick={() => handleToggleActive(u)}
                         disabled={u.id === currentUserId}
                         title={u.id === currentUserId
@@ -303,6 +354,101 @@ export const UserManagementView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Reset Password Modal (Super Admin) */}
+      {passwordResetUser && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-blue-100 rounded-2xl shadow-xl w-full max-w-md overflow-hidden text-slate-900 animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-6 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-purple-50/40 border-b border-blue-100 flex items-center justify-between">
+              <h3 className="font-bold text-base text-slate-900 flex items-center space-x-2">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <span>Réinitialiser le Mot de Passe</span>
+              </h3>
+              <button
+                onClick={() => setPasswordResetUser(null)}
+                className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+                aria-label="Fermer"
+              >
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleResetPassword} className="p-6 space-y-4">
+              <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-100 text-xs font-semibold text-slate-700">
+                Compte cible : <span className="font-mono font-black text-blue-900">@{passwordResetUser.username}</span> — {passwordResetUser.fullName}
+              </div>
+
+              <div>
+                <label htmlFor="rp-new" className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Nouveau mot de passe *
+                </label>
+                <input
+                  id="rp-new"
+                  type={showResetPasswords ? 'text' : 'password'}
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  placeholder="Minimum 8 caractères"
+                  disabled={submitting}
+                  autoComplete="new-password"
+                  className={`w-full bg-blue-50/20 border ${resetPassword && resetPassword.length < 8 ? 'border-amber-300' : 'border-blue-200'} text-slate-900 placeholder-slate-400 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition disabled:opacity-60`}
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="rp-confirm" className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Confirmer le mot de passe *
+                </label>
+                <input
+                  id="rp-confirm"
+                  type={showResetPasswords ? 'text' : 'password'}
+                  value={resetConfirmPassword}
+                  onChange={(e) => setResetConfirmPassword(e.target.value)}
+                  placeholder="Ressaisissez le mot de passe"
+                  disabled={submitting}
+                  autoComplete="new-password"
+                  className={`w-full bg-blue-50/20 border ${resetConfirmPassword && resetPassword !== resetConfirmPassword ? 'border-rose-300' : 'border-blue-200'} text-slate-900 placeholder-slate-400 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition disabled:opacity-60`}
+                  required
+                />
+                {resetConfirmPassword && resetPassword !== resetConfirmPassword && (
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1.5">
+                    Les mots de passe ne correspondent pas.
+                  </p>
+                )}
+              </div>
+
+              <label className="flex items-center space-x-2 cursor-pointer text-xs text-slate-600 font-semibold min-h-[32px]">
+                <input
+                  type="checkbox"
+                  checked={showResetPasswords}
+                  onChange={(e) => setShowResetPasswords(e.target.checked)}
+                  className="w-4 h-4 text-indigo-600 rounded border-blue-300 focus:ring-indigo-500"
+                />
+                <span>Afficher les mots de passe</span>
+              </label>
+
+              <div className="flex items-center space-x-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPasswordResetUser(null)}
+                  disabled={submitting}
+                  className="flex-1 min-h-[44px] py-2.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !resetPassword || !resetConfirmPassword || resetPassword !== resetConfirmPassword}
+                  className="flex-1 min-h-[44px] py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition"
+                >
+                  {submitting ? 'Réinitialisation...' : 'Réinitialiser le mot de passe'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Add User Modal */}
       {showAddModal && (

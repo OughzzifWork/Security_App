@@ -84,6 +84,7 @@ app.post('/api/users', wrap(async (req) => ApiHandler.createUser(req.body)));
 app.put('/api/users/:id', wrap(async (req) => ApiHandler.updateUser(req.params.id, req.body)));
 app.delete('/api/users/:id', wrap(async (req) => ApiHandler.deleteUser(req.params.id)));
 app.patch('/api/users/:id/toggle-status', wrap(async (req) => ApiHandler.toggleUserStatus(req.params.id)));
+app.patch('/api/users/:id/password', wrap(async (req) => ApiHandler.adminResetPassword(req.params.id, req.body)));
 
 // --- Scanner Management & Diagnostics ---
 app.get('/api/scanners', wrap(async () => ApiHandler.getScanners()));

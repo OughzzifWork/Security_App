@@ -768,6 +768,41 @@ export class ApiHandler {
     return { success: true, user: targetUser, message: `Utilisateur @${targetUser.username} mis à jour.` };
   }
 
+  public static async adminResetPassword(userId: string, data: { newPassword?: string }) {
+    const currentUser = this.getCurrentUser();
+    if (currentUser.role !== 'SUPER_ADMIN') {
+      return { success: false, error: 'Only Super Administrators can reset user passwords.' };
+    }
+
+    const targetUser = db.users.find(u => u.id === userId);
+    if (!targetUser) return { success: false, error: 'User not found' };
+
+    const next = (data.newPassword || '').toString();
+    if (next.length < 8) {
+      return { success: false, error: 'Le mot de passe doit contenir au moins 8 caractères.' };
+    }
+
+    db.userPasswords[targetUser.username] = next;
+    db.userPasswords[targetUser.id] = next;
+
+    // Invalidate all sessions of the target user so the new password takes effect
+    for (const [token, session] of db.sessions) {
+      if (session.userId === targetUser.id) db.sessions.delete(token);
+    }
+
+    this.logAudit({
+      user: currentUser.username,
+      role: currentUser.role,
+      action: 'PASSWORD_CHANGE',
+      targetEntity: 'USER',
+      targetId: targetUser.id,
+      result: 'SUCCESS',
+      details: `Password reset by ${currentUser.fullName} (${currentUser.username}) for user '${targetUser.username}' (${targetUser.fullName}).`
+    });
+
+    return { success: true, message: `Mot de passe de @${targetUser.username} réinitialisé. Ses sessions actives ont été déconnectées.` };
+  }
+
   public static async deleteUser(userId: string) {
     const currentUser = this.getCurrentUser();
     if (currentUser.role !== 'SUPER_ADMIN') {

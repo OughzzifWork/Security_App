@@ -228,6 +228,10 @@ export const api = {
     return request(`/api/users/${userId}`, { method: 'DELETE' });
   },
 
+  async adminResetPassword(userId: string, newPassword: string): Promise<{ success: boolean; error?: string; message?: string }> {
+    return request(`/api/users/${userId}/password`, { method: 'PATCH', body: JSON.stringify({ newPassword }) });
+  },
+
   // --- Scanner Management & Diagnostics ---
   async getScanners(): Promise<ScannerDeviceConfig[]> {
     const data = await request<{ scanners: ScannerDeviceConfig[] }>('/api/scanners');
