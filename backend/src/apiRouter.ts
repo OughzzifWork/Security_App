@@ -13,10 +13,16 @@ export class ApiHandler {
     return user || db.users[1]; // fallback to security01
   }
 
+  public static setActiveUserId(userId: string): void {
+    if (db.users.some(u => u.id === userId && u.active)) {
+      this.activeUserId = userId;
+    }
+  }
+
   public static setCurrentUser(userId: string): User | null {
     const user = db.users.find(u => u.id === userId);
     if (user && user.active) {
-      this.activeUserId = user.id;
+      this.setActiveUserId(user.id);
       user.lastLoginAt = new Date().toISOString();
       return user;
     }
@@ -95,46 +101,48 @@ export class ApiHandler {
   // --- Handlers ---
 
   public static async handleLogin(body: { username: string; password?: string }) {
-    const user = db.users.find(u => u.username.toLowerCase() === (body.username || '').toLowerCase());
-    if (!user) {
+    const res = db.validateCredentials(body.username || '', body.password || '');
+
+    if (!res.success || !res.user) {
       this.logAudit({
         user: body.username || 'unknown',
         role: 'SECURITY_AGENT',
         action: 'LOGIN',
         targetEntity: 'SESSION',
         result: 'FAILED',
-        details: `Failed login attempt for nonexistent user: '${body.username}'.`,
-        errorMessage: 'Invalid username or credentials'
+        details: `Failed login attempt for '${body.username}'.`,
+        errorMessage: res.error
       });
-      return { success: false, error: 'User not found. Check username or use quick-switch buttons.' };
+      return { success: false, error: res.error, lockedUntil: res.lockedUntil };
     }
 
-    if (!user.active) {
-      this.logAudit({
-        user: user.username,
-        role: user.role,
-        action: 'LOGIN',
-        targetEntity: 'SESSION',
-        result: 'FAILED',
-        details: `Login attempt on deactivated user account '${user.username}'.`,
-        errorMessage: 'Account is deactivated'
-      });
-      return { success: false, error: 'This user account is currently deactivated. Please contact an administrator.' };
-    }
-
-    this.activeUserId = user.id;
-    user.lastLoginAt = new Date().toISOString();
+    const session = db.createSession(res.user.id);
+    this.setActiveUserId(res.user.id);
 
     this.logAudit({
-      user: user.username,
-      role: user.role,
+      user: res.user.username,
+      role: res.user.role,
       action: 'LOGIN',
       targetEntity: 'SESSION',
       result: 'SUCCESS',
-      details: `User ${user.fullName} (${user.username}) successfully authenticated.`
+      details: `User ${res.user.fullName} (${res.user.username}) successfully authenticated.`
     });
 
-    return { success: true, user };
+    return { success: true, token: session.token, user: session.user, expiresAt: session.expiresAt };
+  }
+
+  public static async logout(token?: string) {
+    const user = this.getCurrentUser();
+    if (token) db.deleteSession(token);
+    this.logAudit({
+      user: user.username,
+      role: user.role,
+      action: 'LOGOUT',
+      targetEntity: 'SESSION',
+      result: 'SUCCESS',
+      details: `User ${user.fullName} (${user.username}) signed out.`
+    });
+    return { success: true };
   }
 
   public static async getPlates(query: { search?: string; status?: string }) {
@@ -671,6 +679,99 @@ export class ApiHandler {
     });
 
     return { success: true, user: newUser };
+  }
+
+  public static async updateUser(userId: string, data: {
+    fullName?: string;
+    email?: string;
+    badgeNumber?: string;
+    role?: UserRole;
+  }) {
+    const currentUser = this.getCurrentUser();
+    if (currentUser.role !== 'SUPER_ADMIN') {
+      return { success: false, error: 'Only Super Administrators can edit user accounts.' };
+    }
+
+    const targetUser = db.users.find(u => u.id === userId);
+    if (!targetUser) return { success: false, error: 'User not found' };
+
+    // Guard: never demote the last active Super Administrator
+    if (targetUser.role === 'SUPER_ADMIN' && data.role && data.role !== 'SUPER_ADMIN') {
+      const otherAdmins = db.users.filter(u => u.role === 'SUPER_ADMIN' && u.id !== userId && u.active);
+      if (otherAdmins.length === 0) {
+        return { success: false, error: 'Impossible de rétrograder le dernier Super Admin.' };
+      }
+    }
+
+    const beforeSnapshot = { ...targetUser };
+    if (data.fullName !== undefined) targetUser.fullName = data.fullName.trim();
+    if (data.email !== undefined) targetUser.email = data.email.trim();
+    if (data.badgeNumber !== undefined) targetUser.badgeNumber = data.badgeNumber.trim();
+    if (data.role !== undefined) targetUser.role = data.role;
+
+    this.logAudit({
+      user: currentUser.username,
+      role: currentUser.role,
+      action: 'UPDATE_USER',
+      targetEntity: 'USER',
+      targetId: targetUser.id,
+      result: 'SUCCESS',
+      details: `Modified user account: ${targetUser.username} (${targetUser.fullName}, role ${targetUser.role}).`,
+      beforeSnapshot,
+      afterSnapshot: targetUser
+    });
+
+    return { success: true, user: targetUser, message: `Utilisateur @${targetUser.username} mis à jour.` };
+  }
+
+  public static async deleteUser(userId: string) {
+    const currentUser = this.getCurrentUser();
+    if (currentUser.role !== 'SUPER_ADMIN') {
+      return { success: false, error: 'Only Super Administrators can delete user accounts.' };
+    }
+
+    if (userId === currentUser.id) {
+      return { success: false, error: 'Vous ne pouvez pas supprimer votre propre compte.' };
+    }
+
+    const index = db.users.findIndex(u => u.id === userId);
+    if (index === -1) return { success: false, error: 'User not found' };
+
+    const targetUser = db.users[index];
+
+    // Guard: never delete the last active Super Administrator
+    if (targetUser.role === 'SUPER_ADMIN') {
+      const otherAdmins = db.users.filter(u => u.role === 'SUPER_ADMIN' && u.id !== userId && u.active);
+      if (otherAdmins.length === 0) {
+        return { success: false, error: 'Impossible de supprimer le dernier Super Admin.' };
+      }
+    }
+
+    // Invalidate all sessions belonging to the deleted user
+    for (const [token, session] of db.sessions) {
+      if (session.userId === userId) {
+        db.sessions.delete(token);
+      }
+    }
+
+    // Remove credentials (keyed by username and id)
+    delete db.userPasswords[targetUser.username];
+    delete db.userPasswords[targetUser.id];
+
+    db.users.splice(index, 1);
+
+    this.logAudit({
+      user: currentUser.username,
+      role: currentUser.role,
+      action: 'DELETE_USER',
+      targetEntity: 'USER',
+      targetId: userId,
+      result: 'SUCCESS',
+      details: `Permanently deleted user account: ${targetUser.username} (${targetUser.fullName}).`,
+      beforeSnapshot: targetUser
+    });
+
+    return { success: true, message: `Utilisateur @${targetUser.username} supprimé définitivement.` };
   }
 
   // --- Scanner Devices Management & Testing ---

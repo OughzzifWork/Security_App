@@ -1,12 +1,30 @@
-import express, { Request, Response } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { ApiHandler } from './apiRouter';
+import { db } from './db';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json());
+
+// --- Session auth: every /api route except login requires a valid Bearer token ---
+app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+  if (req.path === '/auth/login') return next();
+
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : undefined;
+  const session = token ? db.getSession(token) : null;
+
+  if (!session) {
+    return res.status(401).json({ success: false, error: 'Non authentifié. Veuillez vous reconnecter.' });
+  }
+
+  ApiHandler.setActiveUserId(session.user.id);
+  (req as any).authToken = token;
+  next();
+});
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown> | unknown) =>
   async (req: Request, res: Response) => {
@@ -22,10 +40,7 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown> | unknown) =
 // --- Auth ---
 app.get('/api/auth/me', wrap(async () => ({ user: ApiHandler.getCurrentUser() })));
 app.post('/api/auth/login', wrap(async (req) => ApiHandler.handleLogin(req.body)));
-app.post('/api/auth/switch', wrap(async (req) => {
-  const user = ApiHandler.setCurrentUser(req.body.userId);
-  return { success: !!user, user };
-}));
+app.post('/api/auth/logout', wrap(async (req) => ApiHandler.logout((req as any).authToken)));
 
 // --- Plates Whitelist ---
 app.get('/api/plates', wrap(async (req) => ApiHandler.getPlates({
@@ -65,6 +80,8 @@ app.post('/api/sql/toggle-failure', wrap(async (req) => ApiHandler.toggleSimulat
 // --- User Management ---
 app.get('/api/users', wrap(async () => ApiHandler.getUsers()));
 app.post('/api/users', wrap(async (req) => ApiHandler.createUser(req.body)));
+app.put('/api/users/:id', wrap(async (req) => ApiHandler.updateUser(req.params.id, req.body)));
+app.delete('/api/users/:id', wrap(async (req) => ApiHandler.deleteUser(req.params.id)));
 app.patch('/api/users/:id/toggle-status', wrap(async (req) => ApiHandler.toggleUserStatus(req.params.id)));
 
 // --- Scanner Management & Diagnostics ---

@@ -6,22 +6,21 @@ import {
   Plus, 
   Database, 
   ChevronDown, 
-  Check, 
   ShieldCheck, 
   Car,
   Bell,
   CheckCircle2, 
   AlertTriangle,
   Scan,
-  Edit3
+  Edit3,
+  LogOut
 } from 'lucide-react';
 import { User, SystemStats } from '../types';
 
 interface TopHeaderProps {
   title: string;
   currentUser: User;
-  allUsers: User[];
-  onSwitchUser: (userId: string) => void;
+  onLogout: () => void;
   onToggleSidebar: () => void;
   onOpenMobileMenu?: () => void;
   sidebarCollapsed: boolean;
@@ -32,8 +31,7 @@ interface TopHeaderProps {
 export const TopHeader: React.FC<TopHeaderProps> = ({
   title,
   currentUser,
-  allUsers,
-  onSwitchUser,
+  onLogout,
   onToggleSidebar,
   onOpenMobileMenu,
   sidebarCollapsed,
@@ -134,41 +132,32 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <ChevronDown className="w-3.5 h-3.5 text-blue-400 hidden sm:block" />
           </button>
 
-          {/* Switch User Dropdown */}
+          {/* User Profile Dropdown */}
           {userDropdownOpen && (
             <div className="absolute right-0 mt-2 w-64 bg-white border border-blue-100 rounded-2xl shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
-              <div className="px-4 py-2 border-b border-blue-50 bg-blue-50/40">
+              <div className="px-4 py-3 border-b border-blue-50 bg-blue-50/40">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-                  Changer de Compte
+                  Session Active
                 </div>
-                <div className="text-xs font-semibold text-slate-700 mt-0.5">
-                  Connecté en tant que @{currentUser.username}
+                <div className="text-xs font-bold text-slate-800 mt-0.5">
+                  {currentUser.fullName}
+                </div>
+                <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                  @{currentUser.username} · {currentUser.badgeNumber || 'N/A'}
                 </div>
               </div>
 
-              <div className="py-1">
-                {allUsers.map((u) => (
-                  <button
-                    key={u.id}
-                    onClick={() => {
-                      onSwitchUser(u.id);
-                      setUserDropdownOpen(false);
-                    }}
-                    className={`w-full text-left px-4 py-3 text-xs flex items-center justify-between hover:bg-blue-50/60 transition min-h-[44px] ${
-                      u.id === currentUser.id ? 'bg-blue-50 font-bold text-blue-700' : 'text-slate-700'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-bold">{u.fullName}</div>
-                      <div className="text-[10px] text-slate-500">
-                        {u.role} · @{u.username}
-                      </div>
-                    </div>
-                    {u.id === currentUser.id && (
-                      <Check className="w-4 h-4 text-blue-600" />
-                    )}
-                  </button>
-                ))}
+              <div className="p-2">
+                <button
+                  onClick={() => {
+                    setUserDropdownOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full text-left px-3 py-2.5 text-xs flex items-center space-x-2.5 rounded-xl text-rose-600 hover:bg-rose-50 transition min-h-[44px] font-bold"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Se Déconnecter</span>
+                </button>
               </div>
             </div>
           )}

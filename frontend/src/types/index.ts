@@ -82,6 +82,7 @@ export type AuditAction =
   | 'UPDATE_SQL_CONFIG' 
   | 'UPDATE_USER' 
   | 'CREATE_USER'
+  | 'DELETE_USER'
   | 'SIMULATE_BARRIER_EVENT';
 
 export interface AuditLog {

@@ -14,13 +14,32 @@ import { ScannerDeviceConfig } from '../types/scanner';
 /**
  * API Client for License Plate Whitelist Management.
  * All calls go to the Express backend over HTTP (proxied by Vite in dev).
+ * Authenticated with a Bearer token issued at login (stored in localStorage).
  */
 
+const TOKEN_KEY = 'secuplate_token';
+
+export const getToken = (): string | null => localStorage.getItem(TOKEN_KEY);
+export const setToken = (token: string): void => localStorage.setItem(TOKEN_KEY, token);
+export const clearToken = (): void => localStorage.removeItem(TOKEN_KEY);
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
+  const token = getToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(path, { ...options, headers });
+
+  if (res.status === 401) {
+    clearToken();
+    const err: any = new Error('Session expirée ou non authentifiée.');
+    err.unauthorized = true;
+    throw err;
+  }
+
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
@@ -42,18 +61,20 @@ export const api = {
   },
 
   async login(username: string, password?: string): Promise<{ success: boolean; user?: User; error?: string }> {
-    return request('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    });
+    const data = await request<{ success: boolean; token?: string; user?: User; error?: string }>(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify({ username, password }) }
+    );
+    if (data.success && data.token) setToken(data.token);
+    return data;
   },
 
-  async switchUser(userId: string): Promise<User | null> {
-    const data = await request<{ success: boolean; user: User | null }>('/api/auth/switch', {
-      method: 'POST',
-      body: JSON.stringify({ userId }),
-    });
-    return data.user;
+  async logout(): Promise<void> {
+    try {
+      await request('/api/auth/logout', { method: 'POST' });
+    } finally {
+      clearToken();
+    }
   },
 
   // --- Plates Whitelist ---
@@ -185,6 +206,19 @@ export const api = {
     email: string;
   }): Promise<{ success: boolean; user?: User; error?: string }> {
     return request('/api/users', { method: 'POST', body: JSON.stringify(userData) });
+  },
+
+  async updateUser(userId: string, data: {
+    fullName?: string;
+    email?: string;
+    badgeNumber?: string;
+    role?: UserRole;
+  }): Promise<{ success: boolean; user?: User; error?: string; message?: string }> {
+    return request(`/api/users/${userId}`, { method: 'PUT', body: JSON.stringify(data) });
+  },
+
+  async deleteUser(userId: string): Promise<{ success: boolean; error?: string; message?: string }> {
+    return request(`/api/users/${userId}`, { method: 'DELETE' });
   },
 
   // --- Scanner Management & Diagnostics ---

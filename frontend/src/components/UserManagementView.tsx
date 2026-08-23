@@ -10,15 +10,23 @@ import {
   CheckCircle2, 
   Lock, 
   RefreshCw,
-  Mail
+  Mail,
+  Power,
+  AlertTriangle
 } from 'lucide-react';
 import { api } from '../services/apiClient';
 import { User, UserRole } from '../types';
 
 export const UserManagementView: React.FC = () => {
   const [users, setUsers] = useState<User[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editBadgeNumber, setEditBadgeNumber] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('SECURITY_AGENT');
   const [newUsername, setNewUsername] = useState('');
   const [newFullName, setNewFullName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -29,6 +37,9 @@ export const UserManagementView: React.FC = () => {
 
   useEffect(() => {
     loadUsers();
+    api.getCurrentUser()
+      .then((me) => setCurrentUserId(me.id))
+      .catch(() => {});
   }, []);
 
   const loadUsers = async () => {
@@ -38,6 +49,85 @@ export const UserManagementView: React.FC = () => {
       setUsers(userList || []);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openEditModal = (u: User) => {
+    setEditingUser(u);
+    setEditFullName(u.fullName);
+    setEditEmail(u.email || '');
+    setEditBadgeNumber(u.badgeNumber || '');
+    setEditRole(u.role);
+    setMessage(null);
+  };
+
+  const handleUpdateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser || !editFullName.trim()) return;
+
+    setSubmitting(true);
+    setMessage(null);
+    try {
+      const res = await api.updateUser(editingUser.id, {
+        fullName: editFullName.trim(),
+        email: editEmail.trim(),
+        badgeNumber: editBadgeNumber.trim(),
+        role: editRole
+      });
+
+      if (res && res.success) {
+        setMessage({ type: 'success', text: res.message || `Utilisateur @${editingUser.username} mis à jour.` });
+        setEditingUser(null);
+        await loadUsers();
+      } else {
+        setMessage({ type: 'error', text: res?.error || 'Erreur lors de la modification.' });
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleActive = async (u: User) => {
+    if (u.id === currentUserId) return;
+    const verb = u.active ? 'désactiver' : 'réactiver';
+    if (!window.confirm(`Confirmer : ${verb} le compte @${u.username} (${u.fullName}) ?`)) return;
+
+    setMessage(null);
+    try {
+      const res = await api.toggleUserStatus(u.id);
+      if (res && res.success) {
+        setMessage({
+          type: 'success',
+          text: `Compte @${u.username} ${res.user?.active ? 'réactivé' : 'désactivé'} avec succès.`
+        });
+        await loadUsers();
+      } else {
+        setMessage({ type: 'error', text: res?.error || 'Erreur lors du changement de statut.' });
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleDeleteUser = async (u: User) => {
+    if (u.id === currentUserId) return;
+    if (!window.confirm(
+      `⚠️ Suppression définitive\n\nSupprimer le compte @${u.username} (${u.fullName}) ?\n\nCette action est irréversible et invalidera ses sessions. Préférez la désactivation pour un historique complet.`
+    )) return;
+
+    setMessage(null);
+    try {
+      const res = await api.deleteUser(u.id);
+      if (res && res.success) {
+        setMessage({ type: 'success', text: res.message || `Utilisateur @${u.username} supprimé.` });
+        await loadUsers();
+      } else {
+        setMessage({ type: 'error', text: res?.error || 'Erreur lors de la suppression.' });
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
     }
   };
 
@@ -140,6 +230,7 @@ export const UserManagementView: React.FC = () => {
                 <th className="py-3.5 px-4">Badge</th>
                 <th className="py-3.5 px-4">Rôle & Privilèges</th>
                 <th className="py-3.5 px-4">Statut Compte</th>
+                <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-blue-50 text-slate-700 bg-white">
@@ -163,10 +254,48 @@ export const UserManagementView: React.FC = () => {
                     {getRoleBadge(u.role)}
                   </td>
                   <td className="py-3.5 px-4">
-                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                      <span>Actif</span>
-                    </span>
+                    {u.active ? (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Actif</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        <Lock className="w-3 h-3" />
+                        <span>Désactivé</span>
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <div className="flex items-center justify-end space-x-1.5">
+                      <button
+                        onClick={() => openEditModal(u)}
+                        title={`Modifier @${u.username}`}
+                        className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleToggleActive(u)}
+                        disabled={u.id === currentUserId}
+                        title={u.id === currentUserId
+                          ? 'Vous ne pouvez pas désactiver votre propre compte'
+                          : u.active ? `Désactiver @${u.username}` : `Réactiver @${u.username}`}
+                        className="p-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Power className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteUser(u)}
+                        disabled={u.id === currentUserId}
+                        title={u.id === currentUserId
+                          ? 'Vous ne pouvez pas supprimer votre propre compte'
+                          : `Supprimer définitivement @${u.username}`}
+                        className="p-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -278,6 +407,111 @@ export const UserManagementView: React.FC = () => {
                   className="flex-1 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition"
                 >
                   {submitting ? 'Création...' : 'Créer l’Utilisateur'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Edit User Modal */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-blue-100 rounded-2xl shadow-xl w-full max-w-md overflow-hidden text-slate-900 animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-6 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-purple-50/40 border-b border-blue-100 flex items-center justify-between">
+              <h3 className="font-bold text-base text-slate-900 flex items-center space-x-2">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+                  <Edit3 className="w-4 h-4" />
+                </div>
+                <span>Modifier @{editingUser.username}</span>
+              </h3>
+              <button
+                onClick={() => setEditingUser(null)}
+                className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateUser} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Nom Complet *
+                </label>
+                <input
+                  type="text"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Identifiant de Connexion
+                </label>
+                <input
+                  type="text"
+                  value={`@${editingUser.username} (non modifiable)`}
+                  disabled
+                  className="w-full bg-slate-100 border border-slate-200 text-slate-500 rounded-xl px-3.5 py-2 text-xs font-mono cursor-not-allowed"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Numéro de Badge
+                </label>
+                <input
+                  type="text"
+                  value={editBadgeNumber}
+                  onChange={(e) => setEditBadgeNumber(e.target.value)}
+                  placeholder="Ex: SEC-8021"
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Adresse E-mail
+                </label>
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  Rôle & Niveau de Privilège *
+                </label>
+                <select
+                  value={editRole}
+                  onChange={(e) => setEditRole(e.target.value as UserRole)}
+                  className="w-full bg-blue-50/20 border border-blue-200 text-slate-900 rounded-xl px-3.5 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                >
+                  <option value="SECURITY_AGENT">Agent Sécurité (Ajout, Édition, Suspension)</option>
+                  <option value="SUPER_ADMIN">Super Admin (Accès Total, Config SQL, Audit)</option>
+                  <option value="VIEWER">Observateur (Lecture Seule)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center space-x-3 pt-4 border-t border-blue-50">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition"
+                >
+                  {submitting ? 'Enregistrement...' : 'Enregistrer les Modifications'}
                 </button>
               </div>
             </form>

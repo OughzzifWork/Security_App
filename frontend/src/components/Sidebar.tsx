@@ -22,7 +22,7 @@ interface SidebarProps {
   currentUser: User;
   activeTab: string;
   onSelectTab: (tab: string) => void;
-  onLogoutOrSwitch: () => void;
+  onLogout: () => void;
   stats: SystemStats | null;
   collapsed?: boolean;
   mobileOpen?: boolean;
@@ -33,7 +33,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentUser,
   activeTab,
   onSelectTab,
-  onLogoutOrSwitch,
+  onLogout,
   stats,
   collapsed = false,
   mobileOpen = false,
@@ -218,13 +218,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Bottom Footer Action */}
         <div className="p-3 border-t border-blue-50 pb-6 md:pb-3">
           <button
-            onClick={onLogoutOrSwitch}
+            onClick={onLogout}
             id="btn-logout"
             className="w-full flex items-center space-x-3 px-3.5 py-3 md:py-2.5 rounded-xl text-xs font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50/80 transition min-h-[44px]"
-            title="Changer de profil ou déconnexion"
+            title="Se déconnecter"
           >
             <LogOut className="w-4 h-4 flex-shrink-0" />
-            {(!collapsed || mobileOpen) && <span>Changer de profil</span>}
+            {(!collapsed || mobileOpen) && <span>Déconnexion</span>}
           </button>
         </div>
       </aside>

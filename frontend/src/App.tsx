@@ -7,7 +7,8 @@ import { FleetsView } from './components/FleetsView';
 import { SettingsView, SettingsSubTab } from './components/SettingsView';
 import { AddEditPlateModal } from './components/AddEditPlateModal';
 import { PlateHistoryDrawer } from './components/PlateHistoryDrawer';
-import { api } from './services/apiClient';
+import { LoginPage } from './components/LoginPage';
+import { api, getToken } from './services/apiClient';
 import { 
   User, 
   PlateAuthorization, 
@@ -36,7 +37,8 @@ export default function App() {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [recentAuditLogs, setRecentAuditLogs] = useState<AuditLog[]>([]);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [authState, setAuthState] = useState<'loading' | 'guest' | 'ready'>('loading');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -80,11 +82,33 @@ export default function App() {
       setPlates(platesData);
       setStats(statsData);
       setRecentAuditLogs(logs);
-    } catch (err) {
+      setAuthState('ready');
+    } catch (err: any) {
       console.error('Failed to load initial data:', err);
+      if (err?.unauthorized || !getToken()) {
+        setAuthState('guest');
+      } else {
+        showToast('Impossible de contacter le serveur. Réessayez.', 'error');
+        setAuthState('guest');
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // token already invalid — ignore
+    }
+    setCurrentUser(null);
+    setAllUsers([]);
+    setPlates([]);
+    setStats(null);
+    setRecentAuditLogs([]);
+    setActiveTab('dashboard');
+    setAuthState('guest');
   };
 
   const refreshData = async () => {
@@ -101,15 +125,6 @@ export default function App() {
       setAllUsers(users);
     } catch (err) {
       console.error('Failed to refresh data:', err);
-    }
-  };
-
-  const handleSwitchUser = async (userId: string) => {
-    const user = await api.switchUser(userId);
-    if (user) {
-      setCurrentUser(user);
-      showToast(`Profil actif : ${user.fullName} (${user.role})`);
-      refreshData();
     }
   };
 
@@ -232,7 +247,17 @@ export default function App() {
     }
   };
 
-  if (loading || !currentUser) {
+  // Unauthenticated → login screen
+  if (authState !== 'ready' || !currentUser) {
+    if (authState === 'guest' || (!loading && !currentUser && !getToken())) {
+      return (
+        <LoginPage
+          onLoginSuccess={() => {
+            loadInitialData();
+          }}
+        />
+      );
+    }
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center text-slate-700 space-y-4">
         <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
@@ -269,10 +294,7 @@ export default function App() {
           setActiveTab(tab);
           setMobileMenuOpen(false);
         }}
-        onLogoutOrSwitch={() => {
-          const other = allUsers.find(u => u.id !== currentUser.id) || allUsers[0];
-          if (other) handleSwitchUser(other.id);
-        }}
+        onLogout={handleLogout}
         stats={stats}
         collapsed={sidebarCollapsed}
         mobileOpen={mobileMenuOpen}
@@ -285,8 +307,7 @@ export default function App() {
         <TopHeader
           title={getPageTitle(activeTab)}
           currentUser={currentUser}
-          allUsers={allUsers}
-          onSwitchUser={handleSwitchUser}
+          onLogout={handleLogout}
           onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           sidebarCollapsed={sidebarCollapsed}
