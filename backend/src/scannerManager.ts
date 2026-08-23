@@ -1,5 +1,5 @@
 import { db } from './db';
-import { ScannerDeviceConfig, ScannerTestDiagnostics } from '../types/scanner';
+import { ScannerDeviceConfig, ScannerTestDiagnostics } from './scanner.types';
 
 export class ScannerManagerService {
   // Registered scanner hardware list

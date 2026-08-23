@@ -1,5 +1,5 @@
 import { db } from './db';
-import { PlateAuthorization, AuditLog, PlateHistory, UserRole, DesktopBarrierRecord } from '../types';
+import { PlateAuthorization, AuditLog, PlateHistory, UserRole, DesktopBarrierRecord } from './types';
 
 export interface SqlQueryParams {
   LicensePlate: string;

@@ -7,7 +7,7 @@ import {
   DesktopBarrierRecord,
   NormalizationConfig,
   PlateStatus
-} from '../types';
+} from './types';
 
 export class AppDatabase {
   public users: User[] = [];

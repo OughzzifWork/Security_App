@@ -1,8 +1,8 @@
 import { db } from './db';
 import { SqlBridgeService } from './sqlBridge';
 import { ScannerManagerService } from './scannerManager';
-import { User, PlateAuthorization, UserRole, PlateStatus, AuditLog, PlateHistory } from '../types';
-import { ScannerDeviceConfig } from '../types/scanner';
+import { User, PlateAuthorization, UserRole, PlateStatus, AuditLog, PlateHistory } from './types';
+import { ScannerDeviceConfig } from './scanner.types';
 
 export class ApiHandler {
   // Current active user in session (defaults to security01 for agent ease, or customizable)

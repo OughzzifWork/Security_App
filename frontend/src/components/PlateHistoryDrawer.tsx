@@ -103,7 +103,7 @@ export const PlateHistoryDrawer: React.FC<PlateHistoryDrawerProps> = ({
 
                     <div className="bg-white border border-blue-100 p-3.5 rounded-xl text-xs space-y-1.5 shadow-2xs hover:border-blue-300 transition">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{log.actionType}</span>
+                        <span className="font-bold text-slate-900">{log.action}</span>
                         <span className="text-[10px] font-mono text-slate-400">
                           {new Date(log.timestamp).toLocaleTimeString('fr-FR')}
                         </span>
@@ -111,15 +111,9 @@ export const PlateHistoryDrawer: React.FC<PlateHistoryDrawerProps> = ({
 
                       <p className="text-slate-600 text-xs">{log.details}</p>
 
-                      {log.reason && (
-                        <div className="text-[11px] text-blue-900 font-medium italic bg-blue-50/40 p-2 rounded-lg border border-blue-100">
-                          Motif : "{log.reason}"
-                        </div>
-                      )}
-
                       <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-blue-50">
-                        <span>Agent : <strong className="text-slate-700">@{log.username}</strong></span>
-                        <span className="font-mono text-emerald-700 font-bold">{log.sqlExecutionStatus}</span>
+                        <span>Agent : <strong className="text-slate-700">@{log.user}</strong></span>
+                        <span className="font-mono text-emerald-700 font-bold">{log.result}</span>
                       </div>
                     </div>
                   </div>
